@@ -1,0 +1,78 @@
+name: Personal images
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Build and test the images, or check for updates
+        type: choice
+        options: [build, check]
+        default: build
+  schedule:
+    - cron: '17 9 3 * *'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: inputs.task == 'build'
+    # Docker 29.4.2 on newer runners blocks a system call that some Wine builds need.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BACKUP: ghcr.io/${{ github.repository_owner }}/backblaze-personal-wine
+      ENCRYPT: ghcr.io/${{ github.repository_owner }}/gocryptfs-reverse
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build
+        run: |
+          docker build -t encrypt:test personal/encrypt
+          docker build -t backup:test personal/backup
+      - name: Test
+        run: personal/test/gate.sh
+        env:
+          ENCRYPT_IMAGE: encrypt:test
+          BACKUP_IMAGE: backup:test
+      - name: Publish
+        run: |
+          tag=$(date -u +%Y%m%d)-${GITHUB_SHA::7}
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for pair in "encrypt:test $ENCRYPT:$tag" "backup:test $BACKUP:$tag"; do
+            set -- $pair
+            docker tag "$1" "$2"
+            docker push -q "$2"
+            docker inspect -f '{{join .RepoDigests "\n"}}' "$2" | grep "^${2%:*}@" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          docker logout ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+
+  check:
+    if: github.event_name == 'schedule' || inputs.task == 'check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Open an issue if a pinned version is out of date
+        run: |
+          news=$(personal/check.sh)
+          [ -n "$news" ] || { echo "Everything is current"; exit 0; }
+          echo "$news"
+          title="Updates available"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body "$news"
+          else
+            gh issue create --title "$title" --body "$news"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Without this, gh in a fork can pick the upstream repository.
+          GH_REPO: ${{ github.repository }}

@@ -1,0 +1,66 @@
+# Two containers. Only "encrypt" sees plain files and the key, and it has no
+# network. "backup" runs Backblaze's client and sees encrypted files only.
+#
+# "encrypt" needs SYS_ADMIN, /dev/fuse, and no AppArmor profile to mount a FUSE
+# file system. Treat it as having root on the host.
+services:
+  encrypt:
+    image: ${ENCRYPT_IMAGE}
+    command: [gocryptfs, -reverse, -fg, -force_owner, '568:568', -passfile, /key/password, /plain, /drive/encrypted]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, DAC_READ_SEARCH]
+    devices: ['/dev/fuse:/dev/fuse']
+    security_opt: ['apparmor=unconfined', 'no-new-privileges:true']
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 4
+    pids_limit: 200
+    volumes:
+      - ${PLAIN}:/plain/files:ro
+      - ${KEYS}/password:/key/password:ro
+      - ${KEYS}/gocryptfs.conf:/plain/.gocryptfs.reverse.conf:ro
+      - type: bind
+        source: ${DRIVE}
+        target: /drive
+        read_only: true
+        bind: {propagation: rshared}
+  backup:
+    image: ${BACKUP_IMAGE}
+    depends_on:
+      encrypt:
+        condition: service_healthy
+        restart: true
+    restart: unless-stopped
+    stop_grace_period: 90s
+    init: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 4g
+    memswap_limit: 4g
+    cpus: 4
+    pids_limit: 2000
+    oom_score_adj: 500
+    environment:
+      USER_ID: '568'
+      GROUP_ID: '568'
+      UMASK: '077'
+      TZ: America/Los_Angeles
+      BACKBLAZE_VERSION: 10.0.4.1081
+      MOUNTPOINTS_AS_DIRS: d
+      WEB_LISTENING_PORT: '-1'
+      VNC_LISTENING_PORT: '-1'
+      WEB_LOCALHOST_ONLY: '1'
+      VNC_LOCALHOST_ONLY: '1'
+      WEB_HOST_CLIPBOARD_SYNC: '1'
+    volumes:
+      - ${CONFIG}:/config
+      - ${WEB}:/run/nginx
+      - type: bind
+        source: ${DRIVE}
+        target: /drive_d
+        bind: {propagation: rslave}
