@@ -15,7 +15,7 @@ Two images built on [iamfoz's Backblaze container](../README.md). Nothing outsid
 |---|---|---|
 | `PLAIN` | Files to back up | Any |
 | `DRIVE` | Backblaze's `D:` drive | `568:568` |
-| `DRIVE/encrypted` | Mount point for the encrypted view | `root:root`, `0000`, so nothing can use the empty folder while the view is missing |
+| `DRIVE/encrypted` | Mount point for the encrypted view | `root:root`, `0700` or stricter, so Backblaze cannot use the empty folder while the view is missing |
 | `KEYS` | `password` and `gocryptfs.conf` | `root:root`, `0700`; files `0400` |
 | `CONFIG` | Backblaze client and sign-in | `568:568`, `0700` |
 | `WEB` | Web page socket | `568:568`, `0755` |
