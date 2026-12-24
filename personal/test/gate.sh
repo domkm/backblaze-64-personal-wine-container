@@ -16,15 +16,17 @@ app() { docker exec -u 568:568 "$B" "$@"; }
 
 cleanup() {
     code=$?
+    set +e
     if [ "$code" != 0 ]; then
-        docker logs "$E" 2>&1 | tail -30 || true
-        docker logs "$B" 2>&1 | tail -60 || true
-        sudo cat "$CONFIG/wine/drive_c/backblaze-wine-startapp.log" 2>/dev/null | tail -30 || true
+        docker logs "$E" 2>&1 | tail -30
+        docker logs "$B" 2>&1 | tail -60
+        sudo cat "$CONFIG/wine/drive_c/backblaze-wine-startapp.log" 2>/dev/null | tail -30
     fi
-    docker rm -f right >/dev/null 2>&1 || true
-    compose down -t 20 >/dev/null 2>&1 || true
+    docker rm -f right >/dev/null 2>&1
+    compose down -t 20 >/dev/null 2>&1
     grep -o " $W[^ ]*" /proc/self/mounts | sort -r | while read -r m; do sudo umount -l "$m"; done
     sudo rm -rf --one-file-system "$W"
+    exit "$code"
 }
 trap cleanup EXIT
 
