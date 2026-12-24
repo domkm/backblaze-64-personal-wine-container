@@ -159,6 +159,14 @@ probe probe2 WINE_MOUNTPOINTS_AS_DIRS= | grep -E '^folder' || true
 sudo rm -rf "$CONFIG/wine/drive_c/probe2" "$CONFIG/probe.exe"
 ok "Wine sees a local folder on a fixed drive and reads every file"
 
+docker run -d --name right -e BACKBLAZE_SHA256="$(printf '0%.0s' {1..64})" "$BACKUP_IMAGE" >/dev/null
+log=/config/wine/drive_c/backblaze-wine-startapp.log
+for _ in $(seq 60); do docker exec right grep -qsF "does not match the expected checksum" "$log" && break; sleep 2; done
+docker exec right grep -F "does not match the expected checksum" "$log" || fail "a changed installer was not noticed"
+docker exec right sh -c '! ls -d /config/wine/drive_c/install_backblaze.exe /config/wine/drive_c/bzextract "/config/wine/drive_c/Program Files/Backblaze" 2>/dev/null' || fail "a changed installer was used"
+docker rm -f right >/dev/null
+ok "an installer with another checksum is deleted, not run"
+
 say "Web page"
 curl_web() { sudo curl -s -o /dev/null -w '%{http_code}' --unix-socket "$WEB/nginx.sock" "http://localhost$1"; }
 for p in / /desktop/ /monitor/; do echo "$p $(curl_web "$p")"; [ "$(curl_web "$p")" = 200 ] || fail "$p"; done
@@ -218,7 +226,7 @@ say "Hard links"
 mapfile -t pair < <(cut -c1-64 "$W/one.sums" | sort | uniq -d | grep -v ^e3b0c44298fc1c14 | grep -Ff - "$W/one.sums" | cut -c67-)
 [ "${#pair[@]}" = 2 ] || fail "expected one pair, got ${#pair[@]}"
 compose restart encrypt 2>&1 | tail -1; healthy
-cp -r "$W/copy" "$W/copy2" 2>/dev/null || sudo cp -a "$W/copy" "$W/copy2"
+sudo cp -a "$W/copy" "$W/copy2"
 for f in "${pair[1]}" "${pair[0]}"; do app cat "/drive_d/encrypted/$f" | sudo tee "$W/copy2/$f" >/dev/null; done
 if sudo cmp -s "$W/copy/${pair[0]}" "$W/copy2/${pair[0]}"; then echo "contents after restart: same"; else echo "contents after restart: different, as expected"; fi
 
