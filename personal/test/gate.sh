@@ -134,7 +134,7 @@ say "Wine and Backblaze's installer"
 for _ in $(seq 240); do
     installer=$(app sh -c 'grep -la "bzdoinstall[.]exe" /proc/[0-9]*/cmdline 2>/dev/null | head -1 | cut -d/ -f3' || true)
     [ -n "$installer" ] && break
-    [ "$(docker inspect -f '{{.State.Running}}' "$B")" = true ] || fail "backup stopped"
+    [ "$(docker inspect -f '{{.RestartCount}}' "$B")" = 0 ] || fail "backup stopped by itself"
     sleep 5
 done
 [ -n "$installer" ] || fail "the installer did not start"

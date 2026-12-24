@@ -32,3 +32,8 @@ assert text.count(download) == 1, "startapp.sh changed: check the installer down
 open(path, "w").write(text.replace(download, download + check))
 PATCH
 RUN bash -n /startapp.sh
+
+# nginx carries a file capability for ports below 1024, and Linux refuses to run
+# it in a container without that right. It needs none for a Unix socket. A plain
+# copy leaves the capability behind.
+RUN cp /opt/base/sbin/nginx /tmp/nginx && mv /tmp/nginx /opt/base/sbin/nginx
